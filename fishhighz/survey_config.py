@@ -1831,6 +1831,40 @@ def _integration_bin_record(spec_id, integration_record):
     }
 
 
+def _merge_k_edges(edges, cuts):
+    """Insert observed cuts into radial interval edges without degenerate intervals.
+
+    Parameters
+    ----------
+    edges : array_like of shape (n_edge,)
+        Increasing linear interval edges in h_fid/Mpc.
+    cuts : sequence of float
+        Cut wavenumbers in h_fid/Mpc that must be interval edges.
+
+    Returns
+    -------
+    k_edges : ndarray of shape (n_merged,)
+        Sorted unique edges containing every cut exactly.
+
+    Notes
+    -----
+    A cut that equals an existing edge up to rounding (closer than 1e-12 of the
+    edge span) replaces that edge instead of adding an interval of rounding
+    width, which has no representable interior quadrature node. Cuts farther
+    from every edge are inserted, as with ``np.unique``, so grids that were
+    valid before are unchanged.
+    """
+    k_edges = np.array(edges, dtype=float)
+    tolerance = 1e-12 * (k_edges[-1] - k_edges[0])
+    for cut in cuts:
+        nearest = int(np.argmin(np.abs(k_edges - cut)))
+        if abs(k_edges[nearest] - cut) <= tolerance:
+            k_edges[nearest] = cut
+        else:
+            k_edges = np.append(k_edges, cut)
+    return np.unique(k_edges)
+
+
 def _background_values(background, z):
     """Read sigma8 and logarithmic growth rate at an exact redshift.
 
@@ -2221,10 +2255,12 @@ def prepare_survey(config, *, background, template, readers=None, prepare=False)
                         )
                     )
                 )
-            k_edges = np.linspace(
-                k_min, max(category_cuts), int(config.numerical["k_intervals"]) + 1
+            k_edges = _merge_k_edges(
+                np.linspace(
+                    k_min, max(category_cuts), int(config.numerical["k_intervals"]) + 1
+                ),
+                category_cuts,
             )
-            k_edges = np.unique(np.concatenate((k_edges, category_cuts)))
             grid = gauss_legendre_grid(
                 k_edges,
                 k_order=int(config.numerical["k_order"]),
