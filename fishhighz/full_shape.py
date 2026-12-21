@@ -183,6 +183,10 @@ def make_model(
     index = bin_config.index - 1
     active = active_names(config, index)
     bindings = {name: f"{name}_{index}" for name in target_names(config)}
+    # the growth rate is fixed where the registry has no f for this bin (bins
+    # without galaxy fields in the bao_plus_ap mode); full_shape always has it
+    if "f" in bindings and bindings["f"] not in registry.ids:
+        del bindings["f"]
     basis = config.model.get("parameterization", "alpha_phi")
     amplitude = "alpha_iso" if basis == "alpha_iso_phi" else "alpha"
     smooth_name, wiggle_name = basis_targets(config)[2], basis_targets(config)[0]

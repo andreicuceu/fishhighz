@@ -1459,21 +1459,6 @@ def parse_survey_ini(source=None):
             raise ValueError(
                 "dilation_only target_set requires forest-only selected spectra"
             )
-    if bao_plus_ap:
-        # the free growth rate enters only through galaxy Kaiser factors
-        galaxy_ids = {
-            field.observed.id for field in fields if field.observed.kind == "galaxy"
-        }
-        if any(
-            item.selected_pairs
-            and not any(
-                name in galaxy_ids for pair in item.selected_pairs for name in pair
-            )
-            for item in bins
-        ):
-            raise ValueError(
-                "bao_plus_ap requires a galaxy field in every nonempty redshift bin"
-            )
 
     return SurveyConfig(
         path,

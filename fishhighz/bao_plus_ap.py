@@ -88,12 +88,21 @@ def make_registry(config, background):
     registry : ParameterRegistry
         Full-shape parameters of every nonempty bin, then one copy
         ``<name>_hk_<bin>`` of each bias and beta with the same fiducial and
-        step.
+        step. ``f_<bin>`` is omitted for bins without a galaxy field, where the
+        growth rate stays at its fiducial value.
     """
     base = full_shape.make_registry(config, background)
-    copies = []
+    galaxy_bins = {
+        str(index)
+        for index, bin_config in enumerate(config.bins)
+        if "f" in active_names(config, index)
+    }
+    kept, copies = [], []
     for parameter in base.parameters:
         name, index = parameter.id.rsplit("_", 1)
+        if name == "f" and index not in galaxy_bins:
+            continue
+        kept.append(parameter)
         if _is_nuisance(name):
             copies.append(
                 Parameter(
@@ -103,7 +112,7 @@ def make_registry(config, background):
                     step=parameter.step,
                 )
             )
-    return ParameterRegistry(list(base.parameters) + copies)
+    return ParameterRegistry(kept + copies)
 
 
 def _bin_information(

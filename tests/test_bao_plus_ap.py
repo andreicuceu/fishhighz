@@ -246,3 +246,19 @@ def test_individuals_and_save(tmp_path):
     assert settings["resolved_settings"]["k_max_ap"] == 0.1
     with np.load(output / "results.npz", allow_pickle=False) as arrays:
         assert arrays["record_0003_target_covariance"].shape == (3, 3)
+
+
+def test_galaxy_free_bin_fixes_growth(tmp_path):
+    """A forest-only bin has no f parameter; other bins keep it."""
+    source = bundled_ini(tmp_path)
+    source.write_text(
+        source.read_text().replace(
+            "selected = lya(qso)xlya(qso), lya(qso)xqso, qsoxqso",
+            "selected = lya(qso)xlya(qso)",
+        )
+    )
+    config = parse_survey_ini(source)
+    assert "f" not in active_names(config, 0)
+    registry = make_registry(config, Background())
+    assert "f_0" not in registry.ids and "f_1" in registry.ids
+    assert "b_lya_hk_0" in registry.ids and "beta_lya_hk_0" in registry.ids

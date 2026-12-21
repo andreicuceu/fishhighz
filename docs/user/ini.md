@@ -170,7 +170,8 @@ other bases are rejected), and `[numerical] k_max_ap` (default `0.1`, with
 All selected spectra keep their joint covariance at every node; `k_max_ap` is
 inserted as an edge of the radial quadrature. The targets are `alpha_iso_w`,
 `phi_w` and `phi_s`; `alpha_iso_s`, `f` and all nuisances are marginalized
-without priors. Every nonempty bin must contain a galaxy field. Category cuts
+without priors. In a bin without galaxy fields, `f` is not a parameter and
+stays at its fiducial value. Category cuts
 (`k_max_galaxy_galaxy`, `k_max_galaxy_forest`, `k_max_forest_forest`) are
 rejected in this mode: with different cuts per category, spectra above their
 cut with a fixed smooth shape would act as control variates for the spectra
