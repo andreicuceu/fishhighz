@@ -882,3 +882,68 @@ def test_omitted_field_magnitude_limits_inherit_survey_normalization(tmp_path):
     assert config.fields[0].magnitude_bounds == (17.0, 25.0)
     assert config.fields[1].magnitude_bounds is None
     assert config.provenance["survey"]["min_band_mag"] == "17"
+
+
+def test_full_shape_cut_on_rounded_linear_edge_is_prepared(tmp_path):
+    """A category cut that equals a linear k edge up to rounding is one edge.
+
+    With 196 intervals on [0.01, 0.5] h/Mpc the linear edge nearest 0.1 h/Mpc
+    differs from 0.1 by about 1e-17. Inserting the cut beside that edge used to
+    create an interval too narrow for interior Gauss-Legendre nodes, and
+    preparation raised. The cut now replaces the edge, so the full-shape grid
+    keeps 196 intervals and contains 0.1 exactly.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory supplied by pytest for the modified INI.
+    """
+    k_min, k_max, k_intervals, galaxy_cut = 0.01, 0.5, 196, 0.1
+    linear_edges = np.linspace(k_min, k_max, k_intervals + 1)
+    nearest = linear_edges[np.argmin(np.abs(linear_edges - galaxy_cut))]
+    assert nearest != galaxy_cut and abs(nearest - galaxy_cut) < 1e-15
+
+    config = _write_modified_ini(
+        tmp_path,
+        {
+            "model": {"mode": "full_shape"},
+            "numerical": {
+                "k_min": repr(k_min),
+                "k_max": repr(k_max),
+                "k_intervals": str(k_intervals),
+                "k_max_galaxy_galaxy": repr(galaxy_cut),
+            },
+        },
+    )
+    template, readers = _synthetic_template_and_readers(config)
+    prepared = fishhighz.prepare_survey(
+        config, background=_Background(), template=template, readers=readers
+    )
+
+    # bin 1 selects forest, cross and galaxy spectra, so 0.1 is an interior cut;
+    # the grid keeps one Gauss-Legendre block per linear interval and the
+    # intervals below the cut are exactly those below the replaced edge
+    grid = prepared.bins[0].grid
+    k_order = int(config.numerical["k_order"])
+    n_below_cut = int(np.count_nonzero(linear_edges[1:] <= nearest))
+    assert grid.n_k == k_intervals * k_order
+    assert np.count_nonzero(grid.k < galaxy_cut) == n_below_cut * k_order
+    assert np.sum(grid.w_k[grid.k < galaxy_cut]) == pytest.approx(galaxy_cut - k_min)
+    assert np.min(grid.w_k) > 1e-6
+
+
+def test_merge_k_edges_replaces_rounded_edges_and_inserts_others():
+    """Near-coincident cuts replace an edge; other cuts are inserted as before."""
+    from fishhighz.survey_config import _merge_k_edges
+
+    edges = np.linspace(0.01, 0.5, 197)
+    assert edges[36] != 0.1 and abs(edges[36] - 0.1) < 1e-15
+    merged = _merge_k_edges(edges, [0.1, 0.5])
+    assert len(merged) == len(edges) and merged[36] == 0.1
+    assert np.all(np.diff(merged) > 1e-3)
+
+    coarse = np.linspace(0.01, 0.2, 129)
+    np.testing.assert_array_equal(
+        _merge_k_edges(coarse, [0.1, 0.15, 0.2]),
+        np.unique(np.concatenate((coarse, [0.1, 0.15, 0.2]))),
+    )
