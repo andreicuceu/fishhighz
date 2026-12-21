@@ -248,6 +248,27 @@ def test_individuals_and_save(tmp_path):
         assert arrays["record_0003_target_covariance"].shape == (3, 3)
 
 
+@pytest.mark.parametrize("batch_size", [0, -1, 2.5, True])
+def test_invalid_batch_size_is_rejected(tmp_path, batch_size):
+    """Non-positive or non-integer batch sizes raise as in the other modes.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Temporary directory supplied by pytest.
+    batch_size : object
+        Invalid node count per derivative batch.
+    """
+    source, template, readers = inputs(tmp_path)
+    source.write_text(strip_numerical(source.read_text()))
+    path = synthetic_ini(source, "bao_plus_ap", 0.01, 0.5, 49, "k_max_ap = 0.1\n")
+    forecast = Forecast(
+        path, background=Background(), template=template, readers=readers
+    )
+    with pytest.raises(ValueError, match="batch_size"):
+        forecast.run(batch_size=batch_size, individuals=False)
+
+
 def test_galaxy_free_bin_fixes_growth(tmp_path):
     """A forest-only bin has no f parameter; other bins keep it."""
     source = bundled_ini(tmp_path)

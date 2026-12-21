@@ -128,8 +128,9 @@ def _bin_information(
         Zero-based redshift-bin index (suffix of the bin-local parameter IDs).
     k_max_ap : float
         Boundary between the full-shape and BAO-only regimes, in h_fid/Mpc.
-    batch_size : int
-        Maximum number of Fourier nodes per derivative batch.
+    batch_size : int or None
+        Maximum number of Fourier nodes per derivative batch; None evaluates all
+        nodes at once.
     step_scale : float
         Positive multiplier of registered finite-difference steps.
     numerical : bool
@@ -144,6 +145,11 @@ def _bin_information(
     own : list of FisherResult
         One result per selected spectrum (empty if ``individuals`` is False).
 
+    Raises
+    ------
+    ValueError
+        If ``batch_size`` is not None and not a positive integer.
+
     Notes
     -----
     The model Jacobian is evaluated once per node batch. Above ``k_max_ap`` the
@@ -153,7 +159,7 @@ def _bin_information(
     """
     from .derivatives import evaluate_derivatives
     from .fisher import fisher_from_factors
-    from .forecast import _individual_factors
+    from .forecast import _batch_size, _individual_factors
     from .results import FisherResult
 
     registry = prepared_bin.p3d.registry
@@ -182,7 +188,8 @@ def _bin_information(
         own_factors = _individual_factors(prepared_bin)
         own_data = [np.zeros_like(data) for _ in own_factors]
     n_node = len(prepared_bin.k)
-    size = n_node if batch_size is None else int(batch_size)
+    # same validation as the full_shape and bao_marginalized node loops
+    size = _batch_size(batch_size, n_node)
     for start in range(0, n_node, size):
         part = slice(start, min(start + size, n_node))
         derivative = evaluate_derivatives(
