@@ -697,7 +697,12 @@ def parse_survey_ini(source=None):
 
     # Expand defaults only within the explicitly selected scientific model.
     mode = parser.get("model", "mode", fallback="bao")
-    full_shape = mode == "full_shape"
+    # bao_plus_ap uses the full-shape Kaiser model, in the isotropic dilation
+    # basis, below [numerical] k_max_ap and only BAO information above it
+    bao_plus_ap = mode == "bao_plus_ap"
+    if bao_plus_ap and "parameterization" not in parser["model"]:
+        parser["model"]["parameterization"] = "alpha_iso_phi"
+    full_shape = mode in ("full_shape", "bao_plus_ap")
     bao_marginalized = mode == "bao_marginalized"
     if full_shape:
         dilation_only = parser["model"].get("target_set", "full") == "dilation_only"
@@ -959,12 +964,15 @@ def parse_survey_ini(source=None):
             "k_max_galaxy_galaxy",
             "k_max_galaxy_forest",
             "k_max_forest_forest",
+            "k_max_ap",
         ),
         tuple(CONTROLS) + ("weight_rtol",),
     )
 
-    if mode not in ("bao", "full_shape", "bao_marginalized"):
-        raise ValueError("[model] mode must be bao, full_shape or bao_marginalized")
+    if mode not in ("bao", "full_shape", "bao_marginalized", "bao_plus_ap"):
+        raise ValueError(
+            "[model] mode must be bao, full_shape, bao_marginalized or bao_plus_ap"
+        )
     if full_shape and parser["model"]["parameterization"] not in (
         "alpha_phi",
         "alpha_iso_phi",
@@ -1041,6 +1049,29 @@ def parse_survey_ini(source=None):
             forest_bindings="shared",
             reported_growth="f_sigma8_fid",
         )
+    if bao_plus_ap:
+        if (
+            parser["model"]["parameterization"] != "alpha_iso_phi"
+            or parser["model"]["target_set"] != "full"
+        ):
+            raise ValueError(
+                "[model] bao_plus_ap requires parameterization alpha_iso_phi "
+                "and target_set full"
+            )
+        category_cuts = sorted(
+            key
+            for key in parser["numerical"]
+            if key.startswith("k_max_") and key != "k_max_ap"
+        )
+        if category_cuts:
+            raise ValueError(
+                "[numerical] bao_plus_ap uses the single cut k_max_ap; "
+                + ", ".join(category_cuts)
+                + " unsupported"
+            )
+        parser["numerical"]["k_max_ap"] = parser["numerical"].get("k_max_ap", "0.1")
+    elif "k_max_ap" in parser["numerical"]:
+        raise ValueError("[numerical] k_max_ap requires bao_plus_ap mode")
     if bao_marginalized:
         if "target_set" in parser["model"] or "reported_growth" in parser["model"]:
             raise ValueError(
@@ -1152,6 +1183,8 @@ def parse_survey_ini(source=None):
             ):
                 if key in parser["numerical"]:
                     numerical[key] = float(parser["numerical"][key])
+        if bao_plus_ap:
+            numerical["k_max_ap"] = float(parser["numerical"]["k_max_ap"])
         integer_controls = {
             key: parser["numerical"].getint(key)
             for key in (
@@ -1197,6 +1230,10 @@ def parse_survey_ini(source=None):
         or numerical["weight_rtol"] <= 0
     ):
         raise ValueError("[numerical] k/ap/weight controls have invalid domains")
+    if bao_plus_ap and not (
+        numerical["k_min"] < numerical["k_max_ap"] < numerical["k_max"]
+    ):
+        raise ValueError("[numerical] bao_plus_ap requires k_min < k_max_ap < k_max")
     if any(
         value <= numerical["k_min"]
         for key, value in numerical.items()
@@ -1421,6 +1458,21 @@ def parse_survey_ini(source=None):
         ):
             raise ValueError(
                 "dilation_only target_set requires forest-only selected spectra"
+            )
+    if bao_plus_ap:
+        # the free growth rate enters only through galaxy Kaiser factors
+        galaxy_ids = {
+            field.observed.id for field in fields if field.observed.kind == "galaxy"
+        }
+        if any(
+            item.selected_pairs
+            and not any(
+                name in galaxy_ids for pair in item.selected_pairs for name in pair
+            )
+            for item in bins
+        ):
+            raise ValueError(
+                "bao_plus_ap requires a galaxy field in every nonempty redshift bin"
             )
 
     return SurveyConfig(
@@ -1831,6 +1883,40 @@ def _integration_bin_record(spec_id, integration_record):
     }
 
 
+def _merge_k_edges(edges, cuts):
+    """Insert observed cuts into radial interval edges without degenerate intervals.
+
+    Parameters
+    ----------
+    edges : array_like of shape (n_edge,)
+        Increasing linear interval edges in h_fid/Mpc.
+    cuts : sequence of float
+        Cut wavenumbers in h_fid/Mpc that must be interval edges.
+
+    Returns
+    -------
+    k_edges : ndarray of shape (n_merged,)
+        Sorted unique edges containing every cut exactly.
+
+    Notes
+    -----
+    A cut that equals an existing edge up to rounding (closer than 1e-12 of the
+    edge span) replaces that edge instead of adding an interval of rounding
+    width, which has no representable interior quadrature node. Cuts farther
+    from every edge are inserted, as with ``np.unique``, so grids that were
+    valid before are unchanged.
+    """
+    k_edges = np.array(edges, dtype=float)
+    tolerance = 1e-12 * (k_edges[-1] - k_edges[0])
+    for cut in cuts:
+        nearest = int(np.argmin(np.abs(k_edges - cut)))
+        if abs(k_edges[nearest] - cut) <= tolerance:
+            k_edges[nearest] = cut
+        else:
+            k_edges = np.append(k_edges, cut)
+    return np.unique(k_edges)
+
+
 def _background_values(background, z):
     """Read sigma8 and logarithmic growth rate at an exact redshift.
 
@@ -2147,7 +2233,7 @@ def prepare_survey(config, *, background, template, readers=None, prepare=False)
     # Bind only the configured target/nuisance parameterization.
     fields = config.observed_fields
     mode = config.model.get("mode", "bao")
-    full_shape = mode == "full_shape"
+    full_shape = mode in ("full_shape", "bao_plus_ap")
     bao_marginalized = mode == "bao_marginalized"
     registry = ParameterRegistry(
         [
@@ -2158,6 +2244,10 @@ def prepare_survey(config, *, background, template, readers=None, prepare=False)
     )
     if full_shape:
         from .full_shape import make_registry
+
+        registry = make_registry(config, background)
+    if mode == "bao_plus_ap":
+        from .bao_plus_ap import make_registry
 
         registry = make_registry(config, background)
     if bao_marginalized:
@@ -2221,10 +2311,15 @@ def prepare_survey(config, *, background, template, readers=None, prepare=False)
                         )
                     )
                 )
-            k_edges = np.linspace(
-                k_min, max(category_cuts), int(config.numerical["k_intervals"]) + 1
+            if mode == "bao_plus_ap":
+                # the AP/BAO boundary is an interval edge of the radial quadrature
+                category_cuts.append(float(config.numerical["k_max_ap"]))
+            k_edges = _merge_k_edges(
+                np.linspace(
+                    k_min, max(category_cuts), int(config.numerical["k_intervals"]) + 1
+                ),
+                category_cuts,
             )
-            k_edges = np.unique(np.concatenate((k_edges, category_cuts)))
             grid = gauss_legendre_grid(
                 k_edges,
                 k_order=int(config.numerical["k_order"]),

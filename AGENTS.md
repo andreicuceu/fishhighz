@@ -12,7 +12,8 @@ for Lyα forest and galaxy clustering. The forecast formalism is documented in
   `run_forecast`), `geometry.py`, `response.py`, `weights.py`, `noise.py`,
   `covariance.py`, `derivatives.py`, `fisher.py`, `results.py`, `fields.py`,
   `parameters.py`, `grids.py`, `forest_integration.py`, `full_shape.py`,
-  `bao_marginalized.py`, `cosmology.py`, `magnitude.py`, `resources.py`.
+  `bao_marginalized.py`, `bao_plus_ap.py`, `cosmology.py`, `magnitude.py`,
+  `resources.py`.
 - `fishhighz/survey_tables.py`: source-density and forest S/N tables
   (`DensityTable`, `SNRTable`, `SourceDensity`, `ForestSNR`, `CellHistogram2D`,
   `sample_forest_tables`).

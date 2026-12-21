@@ -287,6 +287,10 @@ class SurveyResult:
             from .bao_marginalized import save_bao_marginalized
 
             return save_bao_marginalized(self, output)
+        if self.config.model.get("mode", "bao") == "bao_plus_ap":
+            from .bao_plus_ap import save_bao_plus_ap
+
+            return save_bao_plus_ap(self, output)
         records = []
         for item in (*self.constraints, *self.excluded):
             records.append(
@@ -798,6 +802,7 @@ class Forecast:
             if self.config.model.get("mode", "bao") in (
                 "full_shape",
                 "bao_marginalized",
+                "bao_plus_ap",
             ):
                 from .full_shape import validate_template_coverage
 
@@ -820,12 +825,12 @@ class Forecast:
             Maximum Fourier nodes per derivative batch; default 2048.
         step_scale : float or None, optional
             Positive finite-difference step multiplier. None uses the configured BAO
-            step or 1.0 for full-shape and marginalized BAO modes.
+            step or 1.0 for full-shape, marginalized BAO and BAO plus AP modes.
         numerical : bool, optional
             Force numerical derivatives; default False.
         individuals : bool, optional
             Calculate individual spectra as well as joint constraints; default True.
-            False is supported for full-shape and marginalized BAO modes.
+            False is supported for full-shape, marginalized BAO and BAO plus AP modes.
 
         Returns
         -------
@@ -857,6 +862,16 @@ class Forecast:
             from .bao_marginalized import run_bao_marginalized
 
             return run_bao_marginalized(
+                self,
+                batch_size=batch_size,
+                step_scale=1.0 if step_scale is None else step_scale,
+                numerical=numerical,
+                individuals=individuals,
+            )
+        if self.config.model.get("mode", "bao") == "bao_plus_ap":
+            from .bao_plus_ap import run_bao_plus_ap
+
+            return run_bao_plus_ap(
                 self,
                 batch_size=batch_size,
                 step_scale=1.0 if step_scale is None else step_scale,

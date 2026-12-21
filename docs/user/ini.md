@@ -151,6 +151,34 @@ excludes a bin and preserves its original index. `Forecast.run(individuals=False
 or CLI `--joint-only` skips individual spectra. Category cut controls and template
 coverage checks follow the full-shape mode described below.
 
+## BAO plus broadband AP
+
+Add `[model] mode=bao_plus_ap` to a compact accuracy INI. The model is the
+full-shape model in the isotropic basis (`parameterization=alpha_iso_phi`,
+`parameter_names=alpha_iso_w,phi_w,alpha_iso_s,phi_s,f`, `target_set=full`;
+other bases are rejected), and `[numerical] k_max_ap` (default `0.1`, with
+`k_min < k_max_ap < k_max` required) splits the observed wavenumbers:
+
+- `k < k_max_ap`: complete Kaiser model, with wiggle and smooth
+  `(alpha_iso, phi)`, the galaxy growth rate `f`, independent QSO, LBG and LAE
+  biases, and one Lyα bias and beta shared by both forest samples;
+- `k_max_ap <= k < k_max`: BAO information only. The smooth dilations and `f`
+  are held at their fiducial values, and every bias and beta is replaced by a
+  separate high-k nuisance `<name>_hk`, so the high-k broadband amplitude does
+  not constrain the low-k nuisances.
+
+All selected spectra keep their joint covariance at every node; `k_max_ap` is
+inserted as an edge of the radial quadrature. The targets are `alpha_iso_w`,
+`phi_w` and `phi_s`; `alpha_iso_s`, `f` and all nuisances are marginalized
+without priors. Every nonempty bin must contain a galaxy field. Category cuts
+(`k_max_galaxy_galaxy`, `k_max_galaxy_forest`, `k_max_forest_forest`) are
+rejected in this mode: with different cuts per category, spectra above their
+cut with a fixed smooth shape would act as control variates for the spectra
+below it at the same nodes. In the limits, the information equals the
+`full_shape` mode on `[k_min, k_max_ap)` plus the `bao_marginalized` mode on
+`[k_max_ap, k_max]`. Steps and `Forecast.run(step_scale=...)` follow the
+full-shape mode.
+
 ## Full-shape mode
 
 Add `[model] mode=full_shape` to the compact accuracy recipe. This fills the

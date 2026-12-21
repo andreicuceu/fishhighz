@@ -67,6 +67,9 @@ Long calculations belong on compute nodes, with `OMP_NUM_THREADS=1`.
   beta marginalized.
 - `full_shape`: independent dilation of the wiggle and smooth components and
   $f\sigma_8$, with the nuisances marginalized, over $k_{\min}<k<k_{\max}$.
+- `bao_plus_ap`: BAO plus broadband AP. Targets $(\alpha_{{\rm iso},w},\phi_w,\phi_s)$;
+  the full-shape model below `k_max_ap` and BAO information only above it, with
+  $\alpha_{{\rm iso},s}$, $f$ and separate low- and high-$k$ nuisances marginalized.
 
 The prescription `[prescription] name = accuracy` has revisions
 `early-lyaforecast-2026-10-01` (default; source density piecewise constant in the

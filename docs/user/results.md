@@ -91,6 +91,22 @@ fiducials, rank and null directions. A singular active Fisher matrix yields
 status `unavailable` with no target covariance; an empty selected bin has
 status `excluded`. Individual spectra use their own covariance closure.
 
+## BAO plus broadband-AP constraints
+
+With `[model] mode=bao_plus_ap`, each joint or individual record contains
+`target_ids=(alpha_iso_w_N,phi_w_N,phi_s_N)` with `target_fiducials=(1,1,1)`;
+`target_covariance`, `target_errors` and `target_correlations` describe these
+three targets after marginalizing `alpha_iso_s_N`, `f_N` (only for selections
+with a galaxy field), the biases and beta below `k_max_ap` and their high-k
+copies `<name>_hk_N` above it. The legacy `sigma_ap`, `sigma_at` and
+`correlation` fields are None; the wiggle `(ap, at)` covariance follows from
+`ap = alpha_iso*phi**(-2/3)`, `at = alpha_iso*phi**(1/3)` by the linear Jacobian
+at the fiducial point. The combination of `phi_w` and `phi_s` is left to the
+caller. `resolved_settings.k_max_ap` records the boundary.
+
+Saves use schema `fishhighz-bao-plus-ap-result`, version 1, with the
+named-array layout below; status rules are those of the marginalized BAO mode.
+
 ## Full-shape constraints and output
 
 With `[model] mode=full_shape`, each record retains the complete active internal
